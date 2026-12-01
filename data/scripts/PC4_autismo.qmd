@@ -1,0 +1,127 @@
+---
+title: "PC4: Regresión Logística Binaria y Regresión de Poisson"
+subtitle: "Análisis de factores asociados al diagnóstico y puntuación de tamizaje de TEA"
+author: "Mijail Sebastián Ortega Paricoto"
+date: today
+format: html
+editor: visual
+---
+
+# 1. Carga de paquetes y base de datos
+
+```{r}
+#| message: false
+#| warning: false
+
+library(tidyverse)
+library(rio)
+library(gtsummary)
+library(flextable)
+
+theme_gtsummary_language("es")
+```
+
+```{r}
+autismo <- import("D:/R_Sistemas/data_base/autismo.csv") |>
+  mutate(
+    Edad_num = suppressWarnings(as.numeric(Edad)),
+    Diagnostico_ASD = factor(Diagnostico_ASD, levels = c("No", "Sí")),
+    Genero = factor(Genero, levels = c("Femenino", "Masculino")),
+    Ictericia_al_nacer = factor(Ictericia_al_nacer, levels = c("No", "Sí")),
+    Diagnostico_autismo = factor(Diagnostico_autismo, levels = c("No", "Sí"))
+  )
+
+dim(autismo)
+```
+
+# 2. Regresión Logística Binaria
+
+**Descripción:** El dataset `autismo.csv` contiene información de 292 participantes pediátricos. Se analiza como variable dependiente dicotómica **`Diagnostico_ASD`** (`No`, `Sí`) en función de **`Edad_num`** (numérica), **`Genero`** (categórica: Femenino, Masculino) e **`Ictericia_al_nacer`** (categórica: No, Sí).
+
+**OBJETIVO:** Determinar la relación entre la edad, el género y la ictericia al nacer con el diagnóstico positivo de Trastorno del Espectro Autista (TEA).
+
+```{r}
+modelo_logistica <- glm(
+  Diagnostico_ASD ~ Edad_num + Genero + Ictericia_al_nacer,
+  family = binomial(link = "logit"),
+  data = autismo
+)
+
+summary(modelo_logistica)
+```
+
+```{r}
+tabla_logistica <- modelo_logistica |>
+  tbl_regression(
+    exponentiate = TRUE,
+    estimate_fun = function(x) style_sigfig(x, digits = 3),
+    pvalue_fun = function(x) style_pvalue(x, digits = 3),
+    label = list(
+      Edad_num ~ "Edad (años)",
+      Genero ~ "Género",
+      Ictericia_al_nacer ~ "Ictericia al nacer"
+    )
+  ) |>
+  modify_header(
+    label ~ "**Característica**",
+    estimate ~ "**OR no ajustado**",
+    p.value ~ "**Valor P**"
+  ) |>
+  modify_footnote(
+    estimate ~ "Abreviaciones: CI = Intervalo de confianza, OR = Razón de probabilidades"
+  )
+
+tabla_logistica
+```
+
+# 3. Regresión de Poisson
+
+**Descripción:** Del dataset `autismo.csv` ($n = 292$) se evalúa como variable dependiente de conteo **`Resultado`** (puntuación total de tamizaje AQ-10, de 0 a 10) en función de **`Genero`** (categórica: Femenino, Masculino), **`Diagnostico_autismo`** (antecedente familiar de autismo, categórica: No, Sí) y **`Edad_num`** (numérica).
+
+**OBJETIVO:** Determinar los factores asociados a la puntuación total obtenida en el tamizaje de Trastorno del Espectro Autista.
+
+```{r}
+modelo_poisson <- glm(
+  Resultado ~ Genero + Diagnostico_autismo + Edad_num,
+  family = poisson(link = "log"),
+  data = autismo
+)
+
+summary(modelo_poisson)
+```
+
+```{r}
+tabla_poisson <- modelo_poisson |>
+  tbl_regression(
+    exponentiate = TRUE,
+    estimate_fun = function(x) style_sigfig(x, digits = 3),
+    pvalue_fun = function(x) style_pvalue(x, digits = 3),
+    label = list(
+      Genero ~ "Género",
+      Diagnostico_autismo ~ "Antecedente familiar de autismo",
+      Edad_num ~ "Edad (años)"
+    )
+  ) |>
+  modify_header(
+    label ~ "**Característica**",
+    estimate ~ "**IRR no ajustado**",
+    p.value ~ "**Valor P**"
+  ) |>
+  modify_footnote(
+    estimate ~ "Abreviaciones: CI = Intervalo de confianza, IRR = Razón de tasas de incidencia"
+  )
+
+tabla_poisson
+```
+
+# 4. Exportación de tablas a Word
+
+```{r}
+tabla_logistica |>
+  as_flex_table() |>
+  flextable::save_as_docx(path = "D:/R_Sistemas/Mijail Ortega/scripts/tabla_logistica.docx")
+
+tabla_poisson |>
+  as_flex_table() |>
+  flextable::save_as_docx(path = "D:/R_Sistemas/Mijail Ortega/scripts/tabla_poisson.docx")
+```
